@@ -11,7 +11,7 @@ decides any label. It exports scene graphs in the dataset's own formats
 (Visual Genome JSON, YOLO txt, h5).
 
 This is the practical artefact of an MSc dissertation (University of Surrey,
-MSc Data Science). The dissertation validates the labels two ways: **fidelity**
+MSc Data Science), marked 85%; the MSc was awarded with Distinction. The dissertation validates the labels two ways: **fidelity**
 against ~900 human labels (RQ1), and **downstream utility** by training a
 controlled relation classifier on human vs. auto labels (RQ2).
 
