@@ -1,8 +1,7 @@
 <h1 align="center">Spatial Auto-Annotation</h1>
 
 <p align="center">
-  <b>Give it a photo. It finds the objects, places them in 3D and writes down how they relate:<br>
-  what is on, under, beside, in front of, behind or near what. Nobody labels anything by hand.</b>
+  <b>Give it a photo. It finds the objects, places them in 3D and writes down how they relate: what is on, under, beside, in front of, behind or near what. Nobody labels anything by hand.</b>
 </p>
 
 <p align="center">
