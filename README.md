@@ -1,198 +1,142 @@
-# Spatial-Auto-Annotation
+<h1 align="center">Spatial Auto-Annotation</h1>
 
-[![tests](https://github.com/shah-arbisoft/spatial-auto-annotation/actions/workflows/tests.yml/badge.svg)](https://github.com/shah-arbisoft/spatial-auto-annotation/actions/workflows/tests.yml)
+<p align="center">
+  <b>Give it a photo. It finds the objects, places them in 3D and writes down how they relate:<br>
+  what is on, under, beside, in front of, behind or near what. Nobody labels anything by hand.</b>
+</p>
 
-A fully-automatic spatial-relationship annotator for robot-acquired indoor scenes.
+<p align="center">
+  <a href="https://github.com/shah-arbisoft/spatial-auto-annotation/actions/workflows/tests.yml"><img src="https://github.com/shah-arbisoft/spatial-auto-annotation/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white" alt="Python 3.11 and 3.12">
+  <img src="https://img.shields.io/badge/PyTorch-2.5-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch 2.5">
+  <img src="https://img.shields.io/badge/Docker-pinned%20image-2496ED?logo=docker&logoColor=white" alt="Docker, pinned image">
+  <a href="dissertation/abstract.md"><img src="https://img.shields.io/badge/MSc%20dissertation-85%25-8957e5" alt="MSc dissertation, 85%"></a>
+</p>
 
-Given a raw RGB image, the pipeline detects objects, segments them, estimates
-monocular depth, lifts each object to a 3D position, and **computes** the seven
-spatial predicates between every ordered pair of objects from geometry — no human
-decides any label. It exports scene graphs in the dataset's own formats
-(Visual Genome JSON, YOLO txt, h5).
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/scene-to-relationships-dark.png">
+  <img src="assets/readme/scene-to-relationships-light.png" alt="Three steps on one real photo. First, eleven objects are found and boxed: books, bottles, cubes, a box and a remote. Second, the same objects are placed on a map seen from above. Third, relationships are listed: cube 5 on box 4, book 2 under cube 10, bottle 7 left of box 4, bottle 1 right of box 4, remote 3 in front of bottle 1, bottle 7 behind book 8, cube 9 near remote 3. The full output has 266 relationships, including all 15 that a person marked.">
+</picture>
+</p>
 
-This is the practical artefact of an MSc dissertation (University of Surrey,
-MSc Data Science), marked 85%; the MSc was awarded with Distinction. The dissertation validates the labels two ways: **fidelity**
-against ~900 human labels (RQ1), and **downstream utility** by training a
-controlled relation classifier on human vs. auto labels (RQ2).
+A robot needs to know that a cube is sitting *on* a box before it picks the box up. AI models learn that from relationships labelled by hand, which is slow work: in the dataset I used, people had labelled only about one pair of objects in ten. This pipeline checks every pair by itself and saves the results in the same file formats.
 
-> **Key idea.** SGG models like REACT++ *predict* relationships from learned
-> visual patterns, and only exist because humans labelled their training data.
-> This pipeline *computes* relationships from measured geometry and runs *before*
-> any learned relation model. It is the supplier of labelled data, not a
-> competitor. This is valid precisely because the seven predicates are spatial
-> and therefore computable from geometry. The perception models (detector,
-> segmentation, depth) only *measure* where things are; a deterministic rule
-> decides the relationship.
+I'm Shah Hussain, and I built this for my MSc Data Science dissertation at the University of Surrey. The dissertation was marked 85% and the degree was awarded with Distinction.
 
-## The seven predicates
+**Built with:** Python, PyTorch, SAM 2, Depth Anything v2, YOLOv10, Grounding DINO, Gemini API, NumPy, Docker, GitHub Actions and pytest.
 
-`behind`, `in front of`, `on`, `under`, `left of`, `right of`, `near`.
+## Results at a glance
 
-Their exact geometric definitions are the graded core of the project and live in
-[docs/predicate_spec.md](docs/predicate_spec.md), implemented in
-[src/predicates.py](src/predicates.py). The `near` threshold `T` is **fitted to
-the human labels**, directly addressing the inconsistency the source paper flagged.
+| Result | What it means |
+|---:|:---|
+| **81%** | of the 8,926 relationships people had marked were found by the pipeline |
+| **5 minutes** | to label 836 photos on one 6 GB consumer graphics card, 20 times as densely as the manual labels |
+| **83% vs 45%** | of human-marked relationships found, against Gemini 3.1 Pro on the same 30 photos |
+| **25 of 25** | safe robot plans when its labels are combined with Gemini's, the same score as with human labels |
 
-## Pipeline
+<sub>Measured with the dataset's own object boxes, to test the relationship rules on their own. The <a href="#known-limits">known limits</a> give the figure for raw photos.</sub>
 
-```
-RGB image
-  ├─ detect.py    YOLOv10m (trained on the 900) or GroundingDINO  → boxes + classes
-  ├─ segment.py   SAM2, box-prompted                              → per-object masks
-  ├─ depth.py     Depth Anything v2 Small                         → relative depth map
-  ├─ geometry.py  lift mask + depth                               → 3D position per object
-  ├─ predicates.py  rules + near-threshold + correction + flags   → 7-predicate triplets
-  └─ writers.py   VG JSON / YOLO txt / h5                         → scene graph
-```
+## Architecture
 
-`pipeline.py` orchestrates these end to end.
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-dark.png">
+  <img src="assets/readme/architecture-light.png" alt="Architecture. A photo goes to two branches of neural networks on the GPU: one finds objects with YOLOv10m or Grounding DINO and outlines them with SAM 2, the other estimates depth with Depth Anything v2. Fixed rules in NumPy then place each object in 3D, apply seven rules, drop impossible results and flag unsure ones. The output is a scene graph in Visual Genome JSON, YOLO and HDF5. The results are checked five ways: human labels, a blind review, Gemini models, model training and robot planning.">
+</picture>
+</p>
 
-## Repository layout
+**Neural networks only measure. Fixed rules decide.** Every label can be traced back to a measurement and a threshold, so when one is wrong you can see why. The networks are off-the-shelf models; the rest is my work.
 
-```
-configs/      seeds, hyperparameters, thresholds (default.yaml)
-data/         empty; the dataset is read in place (see data/README.md)
-src/          detect, segment, depth, geometry, predicates, writers, pipeline
-eval/         fidelity (RQ1), ablations, classifier + downstream (RQ2)
-docs/         predicate_spec.md — the seven-predicate definition
-dissertation/ the dissertation sources and its LaTeX build
-scripts/      the annotator, the LaTeX build, and helpers
-outputs/      tables and figures for the dissertation
-```
+| Step | What happens | Code |
+|:---|:---|:---|
+| Find objects | YOLOv10m or Grounding DINO. [Any other detector](docs/CUSTOM_DETECTOR.md) can be plugged in. | [detectors.py](src/detectors.py) |
+| Outline each one | SAM 2 turns each box into an outline of the object | [segment.py](src/segment.py) |
+| Estimate depth | Depth Anything v2 Small, from a single photo | [depth.py](src/depth.py) |
+| Place in 3D | The centre of the outline plus its median depth | [geometry.py](src/geometry.py) |
+| Decide | Seven rules on every pair of objects, then a check that drops impossible results and flags unsure ones | [predicates.py](src/predicates.py) |
+| Export | Visual Genome JSON, YOLO text files and HDF5 | [writers.py](src/writers.py) |
 
-## Environment
+## How well it works
 
-- **Hardware:** developed on one RTX 2060, 6 GB. Depth Anything v2 **Small** and
-  a small SAM2 variant are what fit that budget; the benchmark training of
-  Chapter 6 was run on Kaggle.
-- **Python:** 3.11 or 3.12. Torch and SAM2 ship no wheels for 3.13+, so create
-  a 3.11 environment before installing `requirements.txt`. The container
-  (`Dockerfile`) pins 3.11 and needs none of this.
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/recall-by-relationship-dark.png">
+  <img src="assets/readme/recall-by-relationship-light.png" alt="Share of human-marked relationships found, this pipeline against Gemini 3.1 Pro. Near 100% against 38%, right of 94% against 39%, left of 92% against 47%, on 86% against 74%, under 81% against 77%, behind 66% against 14%, in front of 65% against 24%.">
+</picture>
+</p>
 
-```bash
-# example, adjust the python launcher to a 3.11/3.12 interpreter
-py -3.11 -m venv .venv
-.venv\Scripts\activate          # Windows
-pip install --upgrade pip
-pip install -r requirements.txt # see comments inside for the CUDA build
-python scripts/smoke_test.py --image assets/sample.jpg   # confirms depth + SAM2 run
-```
+Both had the same photos, the same object boxes and the same definitions. Gemini was slightly more precise when it did answer (39% of its answers matched a human label, against 35%), but most of what it missed, it never mentioned.
 
-## Reproducibility
+Across the whole dataset the pipeline finds 85% of each relationship type on average, and 74% for the three annotators whose labels were never used to tune it.
 
-Everything is seeded (see `configs/default.yaml`) and version-pinned. A Dockerfile
-and reproducibility supplement are part of the deliverable. The dataset is CC-BY 4.0.
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/robot-planning-dark.png">
+  <img src="assets/readme/robot-planning-light.png" alt="Scenes out of 25 where the robot's plan was safe. Object names only: 0. With Gemini's relationships: 20. With this pipeline's relationships: 19. With both automatic sources: 25. With human relationships: 25.">
+</picture>
+</p>
 
-Reproducing the results end to end:
+In this test a language model plans how to pick up an object that has something else resting on it. A plan is safe if it moves the top object first. Told only the object names, it never did. The two automatic sources failed on different scenes, so together they covered all 25. This was an exploratory test of plans on paper, with no physical robot.
 
-```bash
-python scripts/run_annotator.py          # full dataset (GPU, ~5 min)
-python eval/fit_near.py                  # fit + report the near threshold
-python eval/fidelity.py                  # RQ1 tables -> outputs/tables/
-python scripts/make_audit_pack.py        # manual-audit sample -> outputs/audit/
-python scripts/reannotate_from_cache.py  # re-run rules offline after any change
-pytest -q                                # rule-layer unit + invariant tests
-```
+## Known limits
 
-### Data
+- **"On" and "under" need a human check.** In a blind review of 191 claims, only 54% of the "on" and "under" ones held up. The other five types scored 79% to 100%.
+- **Finding the objects is the weak link.** From raw photos with an off-the-shelf detector, it finds 38% of the human-marked relationships. Where both objects are detected, it is back to 85%.
+- **Front and behind are hard from one camera.** It finds 70% of them. Two of the nine annotators used the opposite convention, and once those are aligned the figure is 91%.
+- **It matches human labels for training a model, but does not beat them.** On the REACT++ benchmark, with three runs each, the two came out level (0.292 against 0.293 mean recall), and the margin of error is wide.
 
-Clone the released dataset (CC-BY 4.0) and point `dataset.root` in
-`configs/default.yaml` at it. The loader expects the release's own layout
-(`img_data/group_N/*.jpg` plus the annotation JSONs) and corrects the images'
-180-degree EXIF orientation itself; nothing is preprocessed on disk.
+## Engineering
 
-### Exact replication in a container
+- **Tested on every push.** 66 tests run in about a second. One of them invents 2,000 random scenes and checks that nothing is ever both on and under, or left and right of, the same object.
+- **Settings from data, not guesswork.** Every threshold lives in [one config file](configs/default.yaml). The key ones were fitted on six annotators' labels and checked on the other three.
+- **Quick to change.** The GPU step runs once and its measurements are saved, so a new rule can be tried on the whole dataset in about 20 seconds without a GPU.
+- **LLM evaluation.** Two Gemini models were called through the API and scored against human labels. Every reply is saved in the repository, so the scores can be re-checked without a key.
+- **Reproducible.** Fixed seeds, pinned versions and a Docker image. Even the pictures on this page are [drawn from the saved results](scripts/make_readme_figures.py).
+- **Private by default.** Faces are pixelated before any photo leaves the project.
+
+The bug I learned most from: the photos were stored upside down, with a flag telling viewers to rotate them. Every test passed while the depth readings were wrong. I found it by drawing the boxes on a photo and looking at it, and I have checked real output by eye after every big change since.
+
+## Try it
+
+The rules and their tests need no GPU:
 
 ```bash
-docker build -t spatial-annotator .          # base image pinned by digest
-docker run --rm --gpus all spatial-annotator pytest -q
+git clone https://github.com/shah-arbisoft/spatial-auto-annotation.git
+cd spatial-auto-annotation
+pip install numpy PyYAML pytest
+pytest -q
 ```
 
-The `Dockerfile` pins Python 3.11, torch 2.5.1+cu121 and SAM2 at commit
-`2b90b9f5`, and applies the CUDA-wheel fix described in `requirements.txt`.
-Supplementary B of the dissertation records what the built image was checked
-against.
-
-### The vision-language arms
-
-Each begins with an API pass that costs money and cannot be repeated
-byte-for-byte, so the replies are committed and every scoring step reads them
-rather than re-querying. Only step (a) needs a key.
+To label your own photo, use Python 3.11 or 3.12 and an NVIDIA GPU. The top of [requirements.txt](requirements.txt) explains the PyTorch and SAM 2 install.
 
 ```bash
-# (a) label the training images
-python scripts/run_vlm_pilot.py --make --n 600 \
-    --prompts outputs/vlm_pilot/prompts_train.jsonl
-python scripts/run_vlm_pilot.py \
-    --replies outputs/vlm_pilot/replies_train_f35.jsonl --model <model>
-
-# (b) the RQ2 fourth arm
-python eval/downstream.py --seeds 42,43,44 \
-    --vlm-replies outputs/vlm_pilot/replies_train_f35.jsonl \
-    --out outputs/rq2_report_vlm.json --table outputs/tables/rq2_vlm.md
-
-# (c) the planner's conditions D and E
-python scripts/planner_experiment.py \
-    --vlm-replies outputs/vlm_pilot/replies_planner_pro.jsonl
-python scripts/run_planner_llm.py --model <model> \
-    --replies outputs/planner/replies_pro.jsonl
-python eval/score_planner.py --replies outputs/planner/replies_pro.jsonl \
-    --out outputs/planner_scores_abcde.json
-
-# (d) the benchmark's third arm
-python scripts/export_sgg_benchmark.py \
-    --vlm-replies outputs/vlm_pilot/replies_train_f35.jsonl
-python eval/seed_stats.py
+pip install -r requirements.txt
+python scripts/annotate_image.py photo.jpg --prompts "cup,laptop,plant"
 ```
 
-`--vlm-replies` in (b) restricts *every* arm to the pairs the model covered,
-not just the new column, which is what makes the four columns comparable.
+It writes a JSON file and a copy of the photo with the boxes and relationships drawn on.
 
-### The benchmark (Chapter 6)
+## Find your way around
 
-Runs on Kaggle rather than locally, since REACT++ training needs more than
-6 GB. Upload `datasets/spatial_sgg_upload.zip` (built by
-`scripts/export_sgg_benchmark.py` and `scripts/export_yolo_det.py`), then
-commit the notebooks in `scripts/kaggle/` in order — training in
-`notebook_cells.md`, seed replication in `template_seed_replication.ipynb`,
-re-evaluation in `template_reeval_group_slices.ipynb` — on a T4 x2 accelerator.
-Download each committed version's outputs into `outputs/sgg_benchmark/` and
-run `python eval/seed_stats.py`.
+| Page | What is there |
+|:---|:---|
+| [How it works](docs/HOW_IT_WORKS.md) | The whole pipeline explained with worked examples |
+| [The seven rules](docs/predicate_spec.md) | Exact definitions, thresholds and the evidence behind them |
+| [Reproducing the results](docs/REPRODUCING.md) | Setup, Docker, the Gemini runs and the benchmark |
+| [The dissertation](dissertation/abstract.md) | The abstract, with every chapter in the same folder |
+| [Fact-check the robot](https://github.com/shah-arbisoft/robot-factcheck) | A small web game I built so anyone could check the labels ([play it](https://shah-arbisoft.github.io/robot-factcheck/)) |
 
-### The validation study
+`src/` holds the pipeline, `eval/` the experiments, `scripts/` the command-line tools, `tests/` the tests and `outputs/` the saved results.
 
-Lives in its own public repository (`audit-game`).
-`tools/build_validation_set.py` regenerates the claim set and site images
-from this repository's caches; `analysis/score_votes.py` scores the exported
-votes sheet. The private answer key never enters the public repository.
+## About me
 
-### What the container was checked against
+I'm a Python engineer in the UK with nearly four years of building data pipelines and backend services in production. I'm open to Python, backend and data engineering roles.
 
-Build log with per-stage timings: `outputs/docker/build_summary.txt` — base
-image 193 s, system packages 31 s, Python dependencies including SAM2 and the
-forced CUDA torch reinstall 328 s.
+[LinkedIn](https://www.linkedin.com/in/shah-hussain-03255a15b) · [Email](mailto:shahhussain2044@gmail.com) · [More of my work](https://github.com/shah-arbisoft)
 
-Inside the built image: `pytest -q` reports 66 passed; torch resolves to
-`2.5.1+cu121`; sam2, cv2, numpy, scipy, scikit-learn, Pillow and transformers
-all import. `/app` is 19.3 MB, most of it the geometry cache. Absent by
-design: the dataset, the credentials file (`.env.example` is the only
-environment file shipped), rendered annotations, the failure gallery, the
-figures and the video frames.
+## Credits
 
-Full verification record, including the file-by-file integrity scan that
-catches a half-written image: `outputs/docker/verification.md`.
+The photos come from [A Spatial Relationship Aware Dataset for Robotics](https://arxiv.org/abs/2506.12525) (Wang, Pham, Guo and Zhou, 2025), CC BY 4.0. The ones shown here are cropped, with boxes added.
 
-## Licences
-
-YOLO (Ultralytics) AGPL-3.0 · Depth Anything v2 **Small** Apache 2.0 (avoid
-Base/Large — non-commercial) · SAM2 Apache 2.0 · dataset CC-BY 4.0.
-
-## Status
-
-Complete. The pipeline annotates the 836 images with matching frames in about
-five minutes on one RTX 2060, and the dissertation reporting it is in
-`dissertation/`. The dataset survey behind the protocol is in
-[docs/DATASET_NOTES.md](docs/DATASET_NOTES.md): 884 released frames, 838
-carrying a non-empty annotation, 9 annotator groups. The loader
-([src/dataset.py](src/dataset.py)) and writers ([src/writers.py](src/writers.py))
-round-trip the dataset's own annotation format with zero pixel drift.
+Model licences: SAM 2 and Depth Anything v2 Small are Apache 2.0 (the larger Depth Anything models are non-commercial), and YOLO from Ultralytics is AGPL-3.0.
