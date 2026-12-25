@@ -134,7 +134,7 @@ the same distance — which is why the fix that worked is geometric.
 Being "on" something is physical, so the rule demands three physical facts:
 
 1. **Above**: A's centroid is higher in the image than B's.
-2. **Resting**: walk along the bottom edge of A's mask; at least 60% of those
+2. **Resting**: walk along the bottom edge of A's mask; at least 85% of those
    columns must have B's mask directly beneath (within 5 pixels). This is
    what "sitting on" looks like in pixels, and it separates a real stack from
    two objects merely printed near each other.
@@ -171,7 +171,7 @@ their convention.
 
 ## 4. Where the thresholds come from
 
-Every number above (0.02, 0.03, 0.005, 0.06, 60%, 1.372) lives in one config
+Every number above (0.02, 0.03, 0.005, 0.06, 85%, 1.372) lives in one config
 file, and none was chosen by feel:
 
 - The dataset's nine annotator groups were split: **groups 0–5 for fitting,
@@ -180,7 +180,9 @@ file, and none was chosen by feel:
   that recovers everything the (fitting) annotators called near — the knee of
   the recall curve. On the held-out annotator: recall 1.00.
 - The support depth gate and contact fraction were chosen the same way, by
-  their F1 on the fitting groups, then checked held-out (0.58 → 0.87).
+  their F1 on the fitting groups, then checked held-out (0.58 → 0.87). The
+  contact fraction started at 60% and was raised to 85% after a blind audit
+  showed that the looser value let too many false claims through.
 - The ambiguity bands are recall/precision levers; each has a published sweep
   (ablations A2, A3, A7) so the chosen operating point is a visible decision.
 

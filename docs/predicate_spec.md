@@ -89,8 +89,9 @@ of a shelf as "on" it.
 conditions above are the no-mask fallback. With SAM2 masks the rule instead
 uses the physical support signature: `contact_below(A, B)` = the fraction of
 A's mask-bottom columns with B's mask within 5 px below (`src/contact.py`);
-`on` requires `contact ≥ on_contact_min` (calibrated 0.60 on train groups;
-flat optimum 0.60–0.80) plus the depth gate and centroid order. This captures
+`on` requires `contact ≥ on_contact_min` (shipped at 0.85; first calibrated at
+0.60 on train groups, with a flat optimum of 0.60–0.80, then refitted on the
+blind audit, §4.14) plus the depth gate and centroid order. This captures
 the containment case the box test misses (nested boxes at shallow view angles
 — formerly 79–88% of support misses) and rejects cluster neighbours whose
 boxes touch but masks don't. Measured: held-out support F1 0.71 → 0.87;
@@ -278,7 +279,7 @@ costed on the review-queue flags, not the abstentions.
 
 | Predicate | Core test (ordered pair A,B) | Threshold(s) and shipped values | Symmetry |
 |---|---|---|---|
-| `on` | mask contact below + depth co-location + centroid order (box test is the no-mask fallback) | `on_contact_min` 0.60, `on_depth_eps` 0.06, `on_vertical_gap` 0.05, `on_horizontal_overlap` 0.20 | `on(A,B)=under(B,A)` |
+| `on` | mask contact below + depth co-location + centroid order (box test is the no-mask fallback) | `on_contact_min` 0.85, `on_depth_eps` 0.06, `on_vertical_gap` 0.05, `on_horizontal_overlap` 0.20 | `on(A,B)=under(B,A)` |
 | `under` | inverse of `on` | (same as `on`) | `under(A,B)=on(B,A)` |
 | `left of` | `(cx_B - cx_A) > eps` | `lateral_center_eps` 0.02 | `left(A,B)=right(B,A)` |
 | `right of` | `(cx_A - cx_B) > eps` | `lateral_center_eps` 0.02 | `right(A,B)=left(B,A)` |
